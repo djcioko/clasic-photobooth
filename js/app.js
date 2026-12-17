@@ -5,13 +5,13 @@
   let timerSeconds = 3;
   let textFontFamily = 'system-ui, sans-serif';
   let textColor = '#ffffff';
-  let autoDownloadEnabled = true;
   let isEditing = false;
   let photos = [];
   let idleTimer = null;
   let slideshowInterval = null;
   let slideIndex = 0;
   let lastCaptureDataUrl = null;
+  let lastUploadedUrl = null;
   let dragTarget = null;
   let dragOffset = { x: 0, y: 0 };
   let logoScale = 1;
@@ -53,6 +53,10 @@
   const slideImg = document.getElementById('slide-img');
   const slideCaption = document.getElementById('slide-caption');
   const qrCard = document.getElementById('qr-side-card');
+  const qrCanvas = document.getElementById('qr-canvas');
+  const qrCaption = document.getElementById('qr-caption');
+  const qrSubcaption = document.getElementById('qr-subcaption');
+  const btnCloseQr = document.getElementById('btn-close-qr');
   const idleHint = document.getElementById('idle-hint');
 
   const cameraSelect = document.getElementById('camera-select');
@@ -88,7 +92,10 @@
   const textSizeControls = document.getElementById('text-size-controls');
   const btnSizeMinus = document.getElementById('btn-size-minus');
   const btnSizePlus = document.getElementById('btn-size-plus');
-  const autoDownloadToggle = document.getElementById('auto-download-toggle');
+  const btnAlignRight = document.getElementById('btn-align-right');
+
+  const inputCloudName = document.getElementById('input-cloud-name');
+  const inputUploadPreset = document.getElementById('input-upload-preset');
 
   const btnCapture = document.getElementById('btn-capture');
   const btnPermanentPhoto = document.getElementById('btn-permanent-photo');
@@ -99,6 +106,7 @@
   const btnDownload = document.getElementById('btn-download');
   const btnWhatsapp = document.getElementById('btn-whatsapp');
   const btnPrint = document.getElementById('btn-print');
+  const btnQr = document.getElementById('btn-qr');
   const btnRetake = document.getElementById('btn-retake');
   const btnDone = document.getElementById('btn-done');
 
@@ -116,25 +124,24 @@
         timerSeconds,
         textFontFamily,
         textColor,
-        autoDownloadEnabled,
         event: inputEvent ? inputEvent.value : '',
         salon: inputSalon ? inputSalon.value : '',
         date: inputDate ? inputDate.value : '',
+        cloudName: inputCloudName ? inputCloudName.value : '',
+        uploadPreset: inputUploadPreset ? inputUploadPreset.value : '',
         preferredCameraId: (cameraSelect && cameraSelect.value) || currentDeviceId || ''
       };
-      localStorage.setItem('photobooth_settings_v3', JSON.stringify(settings));
+      localStorage.setItem('photobooth_settings_v5', JSON.stringify(settings));
     } catch (_) {}
   }
 
   function saveCustomBackgrounds() {
     try {
-      localStorage.setItem('photobooth_custom_bgs_v3', JSON.stringify(customBackgrounds));
-    } catch (_) {
-      alert('Spațiul de stocare este plin. Șterge un fundal salvat.');
-    }
+      localStorage.setItem('photobooth_custom_bgs_v5', JSON.stringify(customBackgrounds));
+    } catch (_) {}
   }
 
-  // ========== PRESET BACKGROUNDS ==========
+  // ========== PRESETS ==========
   const generatedPresets = {};
 
   function getPresetCanvas(presetName) {
@@ -151,20 +158,6 @@
       grad.addColorStop(1, '#120c07');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 1920, 1080);
-
-      const colors = ['rgba(255, 215, 110, 0.28)', 'rgba(255, 240, 190, 0.22)', 'rgba(218, 165, 32, 0.25)'];
-      for (let i = 0; i < 65; i++) {
-        const x = (Math.sin(i * 78.233) * 0.5 + 0.5) * 1920;
-        const y = (Math.cos(i * 45.164) * 0.5 + 0.5) * 1080;
-        const r = 35 + (i % 7) * 28;
-        const bGrad = ctx.createRadialGradient(x, y, 2, x, y, r);
-        bGrad.addColorStop(0, colors[i % colors.length]);
-        bGrad.addColorStop(1, 'rgba(255, 215, 110, 0)');
-        ctx.fillStyle = bGrad;
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fill();
-      }
     } else if (presetName === 'neon') {
       const grad = ctx.createLinearGradient(0, 0, 1920, 1080);
       grad.addColorStop(0, '#0f0c29');
@@ -172,19 +165,6 @@
       grad.addColorStop(1, '#24243e');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 1920, 1080);
-
-      const beams = [
-        { x: 350, color: 'rgba(0, 229, 255, 0.25)' },
-        { x: 960, color: 'rgba(255, 0, 128, 0.25)' },
-        { x: 1570, color: 'rgba(138, 43, 226, 0.28)' }
-      ];
-      beams.forEach((b) => {
-        const g = ctx.createRadialGradient(b.x, 120, 20, b.x, 540, 820);
-        g.addColorStop(0, b.color);
-        g.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, 1920, 1080);
-      });
     } else if (presetName === 'redcarpet') {
       const grad = ctx.createLinearGradient(0, 0, 0, 1080);
       grad.addColorStop(0, '#3b000a');
@@ -192,28 +172,12 @@
       grad.addColorStop(1, '#1f0005');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 1920, 1080);
-
-      for (let x = 0; x < 1920; x += 96) {
-        const fold = ctx.createLinearGradient(x, 0, x + 96, 0);
-        fold.addColorStop(0, 'rgba(0,0,0,0.35)');
-        fold.addColorStop(0.5, 'rgba(255,255,255,0.06)');
-        fold.addColorStop(1, 'rgba(0,0,0,0.35)');
-        ctx.fillStyle = fold;
-        ctx.fillRect(x, 0, 96, 1080);
-      }
     } else if (presetName === 'tropical') {
       const sky = ctx.createLinearGradient(0, 0, 0, 720);
       sky.addColorStop(0, '#ff7e5f');
       sky.addColorStop(0.6, '#feb47b');
       sky.addColorStop(1, '#ffd194');
       ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, 1920, 720);
-
-      const sun = ctx.createRadialGradient(1350, 460, 20, 1350, 460, 240);
-      sun.addColorStop(0, 'rgba(255, 250, 220, 0.95)');
-      sun.addColorStop(0.4, 'rgba(255, 220, 130, 0.45)');
-      sun.addColorStop(1, 'rgba(255, 220, 130, 0)');
-      ctx.fillStyle = sun;
       ctx.fillRect(0, 0, 1920, 720);
 
       const sea = ctx.createLinearGradient(0, 720, 0, 1080);
@@ -227,7 +191,7 @@
     return c;
   }
 
-  // ========== CAMERA & DEVICE ENUMERATION ==========
+  // ========== CAMERA ==========
   let freezeCheckInterval = null;
   let lastFrameTime = 0;
   let reconnectAttempts = 0;
@@ -249,50 +213,31 @@
       if (showAlertOnFail) alert('Browserul nu poate accesa lista de camere.');
       return [];
     }
-
     try {
       let devices = await navigator.mediaDevices.enumerateDevices();
       let videoDevices = devices.filter((d) => d.kind === 'videoinput');
-
       const hasLabels = videoDevices.some((d) => Boolean(d.label));
       if (!hasLabels && !stream) {
         await requestTemporaryPermission();
         devices = await navigator.mediaDevices.enumerateDevices();
         videoDevices = devices.filter((d) => d.kind === 'videoinput');
       }
-
-      const prevSelected =
-        (cameraSelect && cameraSelect.value) ||
-        localStorage.getItem('photobooth_last_cam_id') ||
-        '';
-
+      const prevSelected = (cameraSelect && cameraSelect.value) || localStorage.getItem('photobooth_last_cam_id') || '';
       if (cameraSelect) {
         cameraSelect.innerHTML = '<option value="">Selectează camera...</option>';
         videoDevices.forEach((d, i) => {
           const opt = document.createElement('option');
           opt.value = d.deviceId;
           const label = d.label || `Cameră ${i + 1}`;
-          const isExternal = /canon|nikon|sony|eos|webcam|obs|virtual|capture|usb/i.test(label);
-          opt.textContent = isExternal ? `📷 ${label}` : label;
+          opt.textContent = /canon|nikon|sony|eos|webcam|obs|virtual|capture|usb/i.test(label) ? `📷 ${label}` : label;
           cameraSelect.appendChild(opt);
         });
-
         if (videoDevices.length > 0) {
           const matchedPrev = videoDevices.some((d) => d.deviceId === prevSelected);
-          if (matchedPrev) {
-            cameraSelect.value = prevSelected;
-          } else {
-            const preferred = videoDevices.find((d) =>
-              /canon|nikon|sony|eos|webcam|obs|capture/i.test(d.label || '')
-            );
-            cameraSelect.value = preferred ? preferred.deviceId : videoDevices[0].deviceId;
-          }
+          cameraSelect.value = matchedPrev ? prevSelected : videoDevices[0].deviceId;
         }
       }
-
-      if (videoDevices.length === 0 && showAlertOnFail) {
-        alert('Nu a fost găsită nicio cameră conectată.');
-      }
+      if (videoDevices.length === 0 && showAlertOnFail) alert('Nu a fost găsită nicio cameră conectată.');
       return videoDevices;
     } catch (err) {
       if (showAlertOnFail) alert('Eroare la citirea camerelor: ' + err.message);
@@ -327,7 +272,6 @@
     probe.height = 16;
     const pctx = probe.getContext('2d', { willReadFrequently: true });
     let lastHash = '';
-
     freezeCheckInterval = setInterval(() => {
       if (!stream || !video.srcObject) return;
       try {
@@ -356,7 +300,6 @@
   function scheduleReconnect() {
     if (reconnectTimer) return;
     if (reconnectAttempts >= 3) {
-      updateCameraButton(false);
       reconnectAttempts = 0;
       return;
     }
@@ -383,47 +326,26 @@
     if (video) video.srcObject = null;
   }
 
-  function updateCameraButton(running) {
-    if (!btnStartCamera) return;
-    btnStartCamera.textContent = running ? '🔄 Reconectează cameră' : '▶ Pornește cameră';
-    btnStartCamera.classList.toggle('primary', running);
-  }
-
   async function startCamera(deviceId, isRetry = false) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       alert('Accesul la cameră este blocat de browser!');
       return;
     }
-
     stopCamera();
     if (!isRetry) reconnectAttempts = 0;
-
     let targetId = deviceId || (cameraSelect && cameraSelect.value) || '';
     if (!targetId) {
       const devs = await listCameras(false);
       targetId = (cameraSelect && cameraSelect.value) || (devs[0] && devs[0].deviceId) || '';
     }
-
     const constraintsList = [];
     if (targetId) {
       constraintsList.push(
-        {
-          video: {
-            deviceId: { exact: targetId },
-            width: { ideal: 1280, max: 1920 },
-            height: { ideal: 720, max: 1080 },
-            frameRate: { ideal: 24, max: 30 }
-          },
-          audio: false
-        },
-        { video: { deviceId: { exact: targetId }, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false },
+        { video: { deviceId: { exact: targetId }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
         { video: { deviceId: { exact: targetId } }, audio: false }
       );
     }
-    constraintsList.push(
-      { video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
-      { video: true, audio: false }
-    );
+    constraintsList.push({ video: true, audio: false });
 
     let lastError = null;
     for (const constraints of constraintsList) {
@@ -431,28 +353,19 @@
         stream = await navigator.mediaDevices.getUserMedia(constraints);
         if (!video) break;
         video.srcObject = stream;
-        try {
-          await video.play();
-        } catch (_) {}
+        try { await video.play(); } catch (_) {}
         await waitForVideoFrames(video, 5000);
-
         const activeTrack = stream.getVideoTracks()[0];
         const actualId = (activeTrack && activeTrack.getSettings && activeTrack.getSettings().deviceId) || targetId || '';
         currentDeviceId = actualId || null;
-
         await listCameras(false);
         if (actualId && cameraSelect && Array.from(cameraSelect.options).some((o) => o.value === actualId)) {
           cameraSelect.value = actualId;
           localStorage.setItem('photobooth_last_cam_id', actualId);
         }
-
         startFreezeWatch();
-        stream.getVideoTracks().forEach((track) => {
-          track.onended = () => scheduleReconnect();
-        });
-
+        stream.getVideoTracks().forEach((track) => { track.onended = () => scheduleReconnect(); });
         reconnectAttempts = 0;
-        updateCameraButton(true);
         saveSettings();
         resetIdleTimer();
         updateLivePipelineState();
@@ -462,17 +375,11 @@
         stopCamera();
       }
     }
-
-    updateCameraButton(false);
-    alert('Eroare cameră: ' + ((lastError && lastError.message) || 'verifică permisiunea sau dacă camera e liberă'));
+    alert('Eroare cameră: ' + ((lastError && lastError.message) || 'verifică permisiunea'));
   }
 
-  if (btnStartCamera) {
-    btnStartCamera.addEventListener('click', () => startCamera(cameraSelect ? cameraSelect.value : ''));
-  }
-  if (btnRefreshCameras) {
-    btnRefreshCameras.addEventListener('click', () => listCameras(true));
-  }
+  if (btnStartCamera) btnStartCamera.addEventListener('click', () => startCamera(cameraSelect ? cameraSelect.value : ''));
+  if (btnRefreshCameras) btnRefreshCameras.addEventListener('click', () => listCameras(true));
   if (cameraSelect) {
     cameraSelect.addEventListener('change', () => {
       if (cameraSelect.value) {
@@ -482,11 +389,8 @@
       }
     });
   }
-  if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
-    navigator.mediaDevices.addEventListener('devicechange', () => listCameras(false));
-  }
 
-  // ========== TEXTS, LOGO & EDIT LAYOUT ==========
+  // ========== TEXTS, LOGO & FREE DRAG + SCALE (DEFAULT RIGHT SIDE) ==========
   function applyTextStyles() {
     [textEvent, textSalon, textDate].forEach((el) => {
       if (!el) return;
@@ -506,6 +410,32 @@
     if (textDate && inputDate) textDate.textContent = inputDate.value || 'Data';
     applyTextStyles();
     saveSettings();
+  }
+
+  function placeOverlayRight(el, topVal, bottomVal) {
+    if (!el) return;
+    el.style.right = '4%';
+    el.style.left = 'auto';
+    el.style.transform = 'none';
+    if (topVal !== null) {
+      el.style.top = topVal;
+      el.style.bottom = 'auto';
+    } else if (bottomVal !== null) {
+      el.style.top = 'auto';
+      el.style.bottom = bottomVal;
+    }
+  }
+
+  function resetRightOverlays() {
+    if (textEvent) textEvent.style.fontSize = '32px';
+    if (textSalon) textSalon.style.fontSize = '24px';
+    if (textDate) textDate.style.fontSize = '22px';
+    placeOverlayRight(textEvent, '8%', null);
+    placeOverlayRight(textSalon, '16%', null);
+    placeOverlayRight(textDate, null, '14%');
+    placeOverlayRight(logoImg, '25%', null);
+    if (logoImg) logoImg.style.width = '160px';
+    logoScale = 1;
   }
 
   if (selectTextFont) {
@@ -533,6 +463,8 @@
   if (inputEvent) inputEvent.addEventListener('input', updateTexts);
   if (inputSalon) inputSalon.addEventListener('input', updateTexts);
   if (inputDate) inputDate.addEventListener('input', updateTexts);
+  if (inputCloudName) inputCloudName.addEventListener('input', saveSettings);
+  if (inputUploadPreset) inputUploadPreset.addEventListener('input', saveSettings);
 
   if (logoUpload) {
     logoUpload.addEventListener('change', (e) => {
@@ -542,14 +474,10 @@
       reader.onload = (ev) => {
         logoImg.src = ev.target.result;
         logoImg.style.display = 'block';
-        logoImg.style.top = '5%';
-        logoImg.style.right = '5%';
-        logoImg.style.left = 'auto';
+        placeOverlayRight(logoImg, '27%', null);
         logoImg.style.width = '180px';
         logoScale = 1;
-        try {
-          localStorage.setItem('photobooth_logo_v3', ev.target.result);
-        } catch (_) {}
+        selectedOverlay = logoImg;
       };
       reader.readAsDataURL(file);
     });
@@ -562,7 +490,6 @@
         logoImg.style.display = 'none';
       }
       if (logoUpload) logoUpload.value = '';
-      localStorage.removeItem('photobooth_logo_v3');
     });
   }
 
@@ -572,20 +499,25 @@
       selectedOverlay = el;
       draggableEls.forEach((x) => x.classList.remove('selected'));
       el.classList.add('selected');
-      if (!isEditing) return;
       dragTarget = el;
       const rect = el.getBoundingClientRect();
+      el.style.left = `${rect.left}px`;
+      el.style.top = `${rect.top}px`;
+      el.style.right = 'auto';
+      el.style.bottom = 'auto';
+      el.style.transform = 'none';
       dragOffset = { x: e.clientX - rect.left, y: e.clientY - rect.top };
       el.setPointerCapture(e.pointerId);
     });
 
     el.addEventListener('pointermove', (e) => {
-      if (!isEditing || dragTarget !== el || !overlays) return;
-      const parentRect = overlays.getBoundingClientRect();
-      const x = e.clientX - parentRect.left - dragOffset.x;
-      const y = e.clientY - parentRect.top - dragOffset.y;
-      el.style.left = `${Math.max(0, x)}px`;
-      el.style.top = `${Math.max(0, y)}px`;
+      if (dragTarget !== el) return;
+      const maxX = Math.max(0, window.innerWidth - el.offsetWidth);
+      const maxY = Math.max(0, window.innerHeight - el.offsetHeight);
+      const x = Math.max(0, Math.min(maxX, e.clientX - dragOffset.x));
+      const y = Math.max(0, Math.min(maxY, e.clientY - dragOffset.y));
+      el.style.left = `${x}px`;
+      el.style.top = `${y}px`;
       el.style.right = 'auto';
       el.style.bottom = 'auto';
       el.style.transform = 'none';
@@ -602,6 +534,10 @@
       btnEditMode.classList.toggle('active', isEditing);
       if (textSizeControls) textSizeControls.classList.toggle('hidden', !isEditing);
       if (overlays) overlays.classList.toggle('editing', isEditing);
+      if (isEditing && !selectedOverlay) {
+        selectedOverlay = textEvent;
+        if (textEvent) textEvent.classList.add('selected');
+      }
     });
   }
 
@@ -609,19 +545,31 @@
     const target = selectedOverlay || textEvent;
     if (!target) return;
     if (target === logoImg) {
-      logoScale = Math.max(0.4, Math.min(3, logoScale + delta * 0.15));
+      logoScale = Math.max(0.4, Math.min(3.5, logoScale + delta * 0.15));
       target.style.width = `${Math.round(180 * logoScale)}px`;
     } else {
       const currentSize = parseFloat(getComputedStyle(target).fontSize) || 36;
-      const nextSize = Math.max(14, Math.min(140, currentSize + delta * 4));
+      const nextSize = Math.max(14, Math.min(160, currentSize + delta * 5));
       target.style.fontSize = `${nextSize}px`;
     }
   }
 
   if (btnSizeMinus) btnSizeMinus.addEventListener('click', () => resizeSelectedOverlay(-1));
   if (btnSizePlus) btnSizePlus.addEventListener('click', () => resizeSelectedOverlay(1));
+  if (btnAlignRight) {
+    btnAlignRight.addEventListener('click', () => {
+      const target = selectedOverlay || textEvent;
+      if (!target) return;
+      const rect = target.getBoundingClientRect();
+      target.style.left = 'auto';
+      target.style.right = '4%';
+      target.style.top = `${Math.max(10, Math.min(window.innerHeight - rect.height - 10, rect.top))}px`;
+      target.style.bottom = 'auto';
+      target.style.transform = 'none';
+    });
+  }
 
-  // ========== BACKGROUNDS & CUTTING ==========
+  // ========== BACKGROUNDS & CUT ==========
   function updateLiveSwitchUI() {
     if (liveBgToggle) liveBgToggle.checked = liveBgEnabled;
     if (liveBgLabel) liveBgLabel.textContent = liveBgEnabled ? 'ON' : 'OFF';
@@ -647,13 +595,11 @@
       return;
     }
     customBgsWrap.classList.remove('hidden');
-
     customBackgrounds.forEach((dataUrl, idx) => {
       const item = document.createElement('div');
       item.className = 'custom-bg-item';
       item.dataset.customIdx = String(idx);
       item.style.backgroundImage = `url(${dataUrl})`;
-
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'custom-bg-del';
@@ -671,7 +617,6 @@
         renderCustomBackgroundsList();
         highlightActiveBgTile();
       });
-
       item.addEventListener('click', () => selectBackground('custom', String(idx), true));
       item.appendChild(delBtn);
       customBgsList.appendChild(item);
@@ -693,9 +638,7 @@
         const dataUrl = customBackgrounds[Number(id)];
         if (dataUrl) {
           const img = new Image();
-          img.onload = () => {
-            bgImage = img;
-          };
+          img.onload = () => { bgImage = img; };
           img.src = dataUrl;
         }
       }
@@ -741,13 +684,8 @@
           let w = tempImg.width;
           let h = tempImg.height;
           if (w > maxDim || h > maxDim) {
-            if (w > h) {
-              h = Math.round((h * maxDim) / w);
-              w = maxDim;
-            } else {
-              w = Math.round((w * maxDim) / h);
-              h = maxDim;
-            }
+            if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+            else { w = Math.round((w * maxDim) / h); h = maxDim; }
           }
           const c = document.createElement('canvas');
           c.width = w;
@@ -805,14 +743,10 @@
     const b = bgData.data;
     const [kr, kg, kb] = keyRgb;
     for (let i = 0; i < d.length; i += 4) {
-      const r = d[i];
-      const g = d[i + 1];
-      const bl = d[i + 2];
+      const r = d[i], g = d[i + 1], bl = d[i + 2];
       const dist = Math.hypot(r - kr, g - kg, bl - kb);
       if (dist < tol) {
-        d[i] = b[i];
-        d[i + 1] = b[i + 1];
-        d[i + 2] = b[i + 2];
+        d[i] = b[i]; d[i + 1] = b[i + 1]; d[i + 2] = b[i + 2];
       } else if (dist < tol + soft) {
         const t = (dist - tol) / Math.max(1, soft);
         d[i] = Math.round(b[i] * (1 - t) + r * t);
@@ -824,13 +758,7 @@
 
   async function initAutoCut() {
     if (autocutReady || selfieSegmentation) return;
-    if (typeof SelfieSegmentation === 'undefined') {
-      if (autocutStatus) {
-        autocutStatus.style.display = 'block';
-        autocutStatus.textContent = 'Auto Cut AI: librăria nu s-a încărcat.';
-      }
-      return;
-    }
+    if (typeof SelfieSegmentation === 'undefined') return;
     try {
       if (autocutStatus) {
         autocutStatus.style.display = 'block';
@@ -848,7 +776,6 @@
       autocutReady = true;
       if (autocutStatus) autocutStatus.textContent = 'Auto Cut AI: activ ✓';
     } catch (_) {
-      if (autocutStatus) autocutStatus.textContent = 'Auto Cut AI: indisponibil';
       autocutReady = false;
     }
   }
@@ -859,10 +786,7 @@
     if (!sw0 || !sh0) return;
     const srcRatio = sw0 / sh0;
     const dstRatio = w / h;
-    let sx = 0;
-    let sy = 0;
-    let sw = sw0;
-    let sh = sh0;
+    let sx = 0, sy = 0, sw = sw0, sh = sh0;
     if (srcRatio > dstRatio) {
       sw = sh0 * dstRatio;
       sx = (sw0 - sw) / 2;
@@ -878,31 +802,50 @@
   const offBgCanvas = document.createElement('canvas');
   const offBgCtx = offBgCanvas.getContext('2d', { willReadFrequently: true });
 
+  // Desenează fundalul ne-oglinzit (normal) pentru ca textele de pe fundal să fie lizibile
+  function drawBackgroundNormalToContext(bgCtx, w, h) {
+    bgCtx.clearRect(0, 0, w, h);
+    if (activeBgType === 'blur') {
+      bgCtx.save();
+      bgCtx.translate(w, 0);
+      bgCtx.scale(-1, 1);
+      bgCtx.filter = 'blur(18px)';
+      bgCtx.drawImage(video, -24, -24, w + 48, h + 48);
+      bgCtx.restore();
+    } else if (bgImage) {
+      drawCoverSource(bgCtx, bgImage, w, h);
+    } else if (video) {
+      bgCtx.save();
+      bgCtx.translate(w, 0);
+      bgCtx.scale(-1, 1);
+      bgCtx.drawImage(video, 0, 0, w, h);
+      bgCtx.restore();
+    }
+  }
+
+  // Desenează cadrul camerei/persoanei oglindit (cu cover, fără deformare la 1280x720 / 1920x1080)
+  function drawMirroredVideoToContext(targetCtx, w, h) {
+    if (!video) return;
+    targetCtx.save();
+    targetCtx.translate(w, 0);
+    targetCtx.scale(-1, 1);
+    drawCoverSource(targetCtx, video, w, h);
+    targetCtx.restore();
+  }
+
   function compositeFrameToContext(targetCtx, w, h) {
     if (!video || !liveBgEnabled || activeBgType === 'none') {
-      if (video) targetCtx.drawImage(video, 0, 0, w, h);
+      drawMirroredVideoToContext(targetCtx, w, h);
       return;
     }
-
     if (offBgCanvas.width !== w || offBgCanvas.height !== h) {
       offBgCanvas.width = w;
       offBgCanvas.height = h;
     }
-    offBgCtx.clearRect(0, 0, w, h);
-
-    if (activeBgType === 'blur') {
-      offBgCtx.save();
-      offBgCtx.filter = 'blur(18px)';
-      offBgCtx.drawImage(video, -24, -24, w + 48, h + 48);
-      offBgCtx.restore();
-    } else if (bgImage) {
-      drawCoverSource(offBgCtx, bgImage, w, h);
-    } else {
-      offBgCtx.drawImage(video, 0, 0, w, h);
-    }
+    drawBackgroundNormalToContext(offBgCtx, w, h);
 
     if (cutMode === 'greenscreen') {
-      targetCtx.drawImage(video, 0, 0, w, h);
+      drawMirroredVideoToContext(targetCtx, w, h);
       const fgData = targetCtx.getImageData(0, 0, w, h);
       const bgData = offBgCtx.getImageData(0, 0, w, h);
       const keyRgb = gsKeyColor === 'green' ? [0, 177, 64] : [0, 71, 187];
@@ -916,13 +859,23 @@
           offPersonCanvas.height = h;
         }
         offPersonCtx.clearRect(0, 0, w, h);
-        offPersonCtx.drawImage(video, 0, 0, w, h);
+        offPersonCtx.save();
+        offPersonCtx.translate(w, 0);
+        offPersonCtx.scale(-1, 1);
+        drawCoverSource(offPersonCtx, video, w, h);
+        offPersonCtx.restore();
+
         offPersonCtx.globalCompositeOperation = 'destination-in';
-        offPersonCtx.drawImage(latestSegmentationMask, 0, 0, w, h);
+        offPersonCtx.save();
+        offPersonCtx.translate(w, 0);
+        offPersonCtx.scale(-1, 1);
+        drawCoverSource(offPersonCtx, latestSegmentationMask, w, h);
+        offPersonCtx.restore();
         offPersonCtx.globalCompositeOperation = 'source-over';
+
         targetCtx.drawImage(offPersonCanvas, 0, 0, w, h);
       } else {
-        targetCtx.drawImage(video, 0, 0, w, h);
+        drawMirroredVideoToContext(targetCtx, w, h);
       }
     }
   }
@@ -943,7 +896,6 @@
       if (liveCanvas) liveCanvas.classList.add('hidden');
       return;
     }
-
     if (video.videoWidth > 0 && video.readyState >= 2) {
       const w = video.videoWidth;
       const h = video.videoHeight;
@@ -951,23 +903,17 @@
         liveCanvas.width = w;
         liveCanvas.height = h;
       }
-
       if (cutMode === 'autocut' && autocutReady && selfieSegmentation && !isSendingFrame) {
         isSendingFrame = true;
-        try {
-          await selfieSegmentation.send({ image: video });
-        } catch (_) {
-          isSendingFrame = false;
-        }
+        try { await selfieSegmentation.send({ image: video }); }
+        catch (_) { isSendingFrame = false; }
       }
-
       compositeFrameToContext(liveCtx, w, h);
     }
-
     requestAnimationFrame(renderLiveLoop);
   }
 
-  // ========== CAPTURE & DOWNLOAD ==========
+  // ========== CAPTURE & NORMAL (UNMIRRORED) TEXT RENDERING ==========
   function triggerDownload(dataUrl) {
     if (!dataUrl) return;
     const a = document.createElement('a');
@@ -978,7 +924,7 @@
     a.remove();
   }
 
-  function drawHtmlOverlaysToCanvas(ctx, w, h) {
+  function drawNormalOverlaysToCanvas(ctx, w, h) {
     if (!overlays) return;
     const parentRect = overlays.getBoundingClientRect();
     if (!parentRect.width || !parentRect.height) return;
@@ -991,24 +937,46 @@
       const rect = el.getBoundingClientRect();
       const cs = getComputedStyle(el);
       const fontSize = parseFloat(cs.fontSize) || 32;
+      const fontWeight = cs.fontWeight || '700';
+      const padLeft = parseFloat(cs.paddingLeft) || 0;
+      const padTop = parseFloat(cs.paddingTop) || 0;
 
       ctx.save();
-      ctx.font = `${cs.fontWeight || '700'} ${fontSize * scaleY}px ${textFontFamily}`;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      const drawFontSize = fontSize * scaleY;
+      ctx.font = `${fontWeight} ${drawFontSize}px ${textFontFamily}`;
       ctx.fillStyle = textColor;
       ctx.textBaseline = 'top';
-      ctx.shadowColor = 'rgba(0,0,0,0.65)';
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.75)';
       ctx.shadowBlur = 8 * scaleY;
       ctx.shadowOffsetX = 2 * scaleX;
       ctx.shadowOffsetY = 2 * scaleY;
 
-      const x = (rect.left - parentRect.left) * scaleX;
-      const y = (rect.top - parentRect.top) * scaleY;
+      const contentW = Math.max(0, rect.width - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0));
+      const measuredW = ctx.measureText(el.textContent).width;
+      const isRightAnchored = getComputedStyle(el).textAlign === 'right';
+      let x;
+      if (isRightAnchored && contentW > 0) {
+        ctx.textAlign = 'right';
+        x = (rect.right - (parseFloat(cs.paddingRight) || 0) - parentRect.left) * scaleX;
+      } else {
+        ctx.textAlign = 'left';
+        x = (rect.left + padLeft - parentRect.left) * scaleX;
+      }
+      const maxDrawW = Math.max(40 * scaleX, w - 24 * scaleX);
+      if (measuredW > maxDrawW && measuredW > 0) {
+        const fitScale = maxDrawW / measuredW;
+        ctx.font = `${fontWeight} ${drawFontSize * fitScale}px ${textFontFamily}`;
+      }
+      const y = (rect.top + padTop - parentRect.top) * scaleY;
       ctx.fillText(el.textContent, x, y);
       ctx.restore();
     });
 
     if (logoImg && logoImg.style.display !== 'none' && logoImg.complete && logoImg.naturalWidth > 0) {
       const rect = logoImg.getBoundingClientRect();
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(
         logoImg,
         (rect.left - parentRect.left) * scaleX,
@@ -1016,6 +984,7 @@
         rect.width * scaleX,
         rect.height * scaleY
       );
+      ctx.restore();
     }
   }
 
@@ -1025,7 +994,6 @@
       let current = seconds;
       countdownEl.textContent = String(current);
       countdownEl.classList.remove('hidden');
-
       const interval = setInterval(() => {
         current--;
         if (current <= 0) {
@@ -1047,6 +1015,7 @@
     }
 
     isCapturing = true;
+    lastUploadedUrl = null;
     stopSlideshow();
 
     try {
@@ -1057,29 +1026,25 @@
         setTimeout(() => flashEl.classList.remove('active'), 220);
       }
 
-      const w = video.videoWidth;
-      const h = video.videoHeight;
+      const w = (video.videoWidth >= 1920 || video.videoHeight >= 1080) ? 1920 : 1280;
+      const h = (w === 1920) ? 1080 : 720;
       canvas.width = w;
       canvas.height = h;
       const ctx = canvas.getContext('2d');
 
-      ctx.save();
-      ctx.translate(w, 0);
-      ctx.scale(-1, 1);
+      // Fundalul este deja ne-oglinzit, iar persoana/camera este oglindită corect
       if (liveBgEnabled && activeBgType !== 'none') {
         compositeFrameToContext(ctx, w, h);
       } else {
-        ctx.drawImage(video, 0, 0, w, h);
+        drawMirroredVideoToContext(ctx, w, h);
       }
-      ctx.restore();
 
-      drawHtmlOverlaysToCanvas(ctx, w, h);
+      // Texte și logo desenate drept / lizibil (ne-oglinzit)
+      drawNormalOverlaysToCanvas(ctx, w, h);
 
       const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
       lastCaptureDataUrl = dataUrl;
-      if (autoDownloadEnabled) {
-        triggerDownload(dataUrl);
-      }
+      triggerDownload(dataUrl);
 
       photos.push({
         dataUrl,
@@ -1097,7 +1062,63 @@
     }
   }
 
-  // ========== PANEL, BUTTONS & SLIDESHOW ==========
+  // ========== CLOUDINARY + QR ==========
+  async function uploadToCloudinaryIfConfigured() {
+    const cloudName = inputCloudName ? inputCloudName.value.trim() : '';
+    const uploadPreset = inputUploadPreset ? inputUploadPreset.value.trim() : '';
+    if (!cloudName || !uploadPreset || !lastCaptureDataUrl) return null;
+    if (lastUploadedUrl) return lastUploadedUrl;
+
+    const formData = new FormData();
+    formData.append('file', lastCaptureDataUrl);
+    formData.append('upload_preset', uploadPreset);
+
+    const res = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`, {
+      method: 'POST',
+      body: formData
+    });
+    if (!res.ok) throw new Error('Eroare upload Cloudinary');
+    const json = await res.json();
+    if (json && json.secure_url) {
+      lastUploadedUrl = json.secure_url;
+      return lastUploadedUrl;
+    }
+    return null;
+  }
+
+  async function showQrCode() {
+    if (!qrCard || !qrCanvas) return;
+    qrCard.classList.remove('hidden');
+
+    let payload = '';
+    try {
+      const url = await uploadToCloudinaryIfConfigured();
+      if (url) {
+        payload = url;
+        if (qrCaption) qrCaption.textContent = 'Scanează pentru poză';
+        if (qrSubcaption) qrSubcaption.textContent = url;
+      } else {
+        const ev = (inputEvent && inputEvent.value.trim()) || 'Eveniment';
+        const sl = (inputSalon && inputSalon.value.trim()) || 'Salon';
+        const dt = (inputDate && inputDate.value.trim()) || '';
+        payload = [ev, sl, dt].filter(Boolean).join(' • ') || 'Event PhotoBooth';
+        if (qrCaption) qrCaption.textContent = 'Cod QR Eveniment';
+        if (qrSubcaption) qrSubcaption.textContent = payload;
+      }
+    } catch (_) {
+      const ev = (inputEvent && inputEvent.value.trim()) || 'Eveniment';
+      const sl = (inputSalon && inputSalon.value.trim()) || 'Salon';
+      payload = `${ev} • ${sl}`;
+      if (qrCaption) qrCaption.textContent = 'Cod QR Eveniment';
+      if (qrSubcaption) qrSubcaption.textContent = payload;
+    }
+
+    if (window.QRCode && typeof window.QRCode.toCanvas === 'function') {
+      window.QRCode.toCanvas(qrCanvas, payload, { width: 220, margin: 2 }, () => {});
+    }
+  }
+
+  // ========== PANEL & ACTIONS ==========
   function hidePanel() {
     if (controlPanel) controlPanel.classList.add('hidden');
     if (btnShowPanel) btnShowPanel.classList.remove('hidden');
@@ -1129,20 +1150,15 @@
     });
   }
 
-  if (autoDownloadToggle) {
-    autoDownloadToggle.addEventListener('change', () => {
-      autoDownloadEnabled = autoDownloadToggle.checked;
-      saveSettings();
-    });
-  }
-
   if (btnCapture) btnCapture.addEventListener('click', capturePhoto);
   if (btnPermanentPhoto) btnPermanentPhoto.addEventListener('click', capturePhoto);
   if (btnDownload) btnDownload.addEventListener('click', () => triggerDownload(lastCaptureDataUrl));
+  if (btnQr) btnQr.addEventListener('click', showQrCode);
+  if (btnCloseQr) btnCloseQr.addEventListener('click', () => qrCard && qrCard.classList.add('hidden'));
 
   if (btnWhatsapp) {
     btnWhatsapp.addEventListener('click', () => {
-      const msg = `Fotografia de la ${(inputEvent && inputEvent.value) || 'eveniment'} a fost salvată local.`;
+      const msg = `Fotografia de la ${(inputEvent && inputEvent.value) || 'eveniment'}`;
       window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
     });
   }
@@ -1218,31 +1234,20 @@
     }
   });
 
-  // ========== RESTORE SAVED STATE ==========
+  // ========== RESTORE ==========
   function loadSavedState() {
+    resetRightOverlays();
     try {
-      const rawCustom = localStorage.getItem('photobooth_custom_bgs_v3');
+      const rawCustom = localStorage.getItem('photobooth_custom_bgs_v5');
       if (rawCustom) {
-        const parsedCustom = JSON.parse(rawCustom);
-        if (Array.isArray(parsedCustom)) customBackgrounds = parsedCustom;
+        const parsed = JSON.parse(rawCustom);
+        if (Array.isArray(parsed)) customBackgrounds = parsed;
       }
     } catch (_) {}
     renderCustomBackgroundsList();
 
     try {
-      const savedLogo = localStorage.getItem('photobooth_logo_v3');
-      if (savedLogo && logoImg) {
-        logoImg.src = savedLogo;
-        logoImg.style.display = 'block';
-        logoImg.style.top = '5%';
-        logoImg.style.right = '5%';
-        logoImg.style.left = 'auto';
-        logoImg.style.width = '180px';
-      }
-    } catch (_) {}
-
-    try {
-      const raw = localStorage.getItem('photobooth_settings_v3');
+      const raw = localStorage.getItem('photobooth_settings_v5');
       if (!raw) return;
       const s = JSON.parse(raw);
 
@@ -1251,15 +1256,13 @@
         if (timerSlider) timerSlider.value = timerSeconds;
         if (timerValue) timerValue.textContent = timerSeconds;
       }
-      if (typeof s.autoDownloadEnabled === 'boolean') {
-        autoDownloadEnabled = s.autoDownloadEnabled;
-        if (autoDownloadToggle) autoDownloadToggle.checked = autoDownloadEnabled;
-      }
       if (s.textFontFamily) textFontFamily = s.textFontFamily;
       if (s.textColor) textColor = s.textColor;
       if (typeof s.event === 'string' && inputEvent) inputEvent.value = s.event;
       if (typeof s.salon === 'string' && inputSalon) inputSalon.value = s.salon;
       if (typeof s.date === 'string' && inputDate) inputDate.value = s.date;
+      if (typeof s.cloudName === 'string' && inputCloudName) inputCloudName.value = s.cloudName;
+      if (typeof s.uploadPreset === 'string' && inputUploadPreset) inputUploadPreset.value = s.uploadPreset;
       if (s.preferredCameraId) localStorage.setItem('photobooth_last_cam_id', s.preferredCameraId);
 
       if (s.cutMode) {
