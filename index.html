@@ -10,7 +10,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,700;1,700&family=Montserrat:wght@700;800&family=Pacifico&family=Playfair+Display:ital,wght@0,700;1,700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/styles.css" />
-  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
+  <!-- QR Code library -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+  <!-- MediaPipe Selfie Segmentation for Auto Cut -->
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js" crossorigin="anonymous"></script>
 </head>
 <body>
@@ -62,7 +64,7 @@
     <div id="slide-caption"></div>
   </div>
 
-  <!-- Control Panel -->
+  <!-- Control Panel (left) -->
   <div id="control-panel">
     <div class="panel-header">
       <h3>Control Board</h3>
@@ -120,10 +122,10 @@
       <button id="btn-clear-logo" class="panel-btn small">Șterge logo</button>
     </div>
 
-    <!-- FUNDAL LIVE + PRESETURI -->
+    <!-- FUNDAL LIVE + PRESETURI (STIL GOOGLE MEET) -->
     <div class="panel-section" id="greenscreen-section">
       <div class="bg-header-row">
-        <label style="margin:0;">🎬 Fundal Virtual</label>
+        <label style="margin:0;">🎬 Fundal Virtual (Stil Meet)</label>
         <label class="switch-wrap" title="Activează sau dezactivează fundalul live pe ecran">
           <input type="checkbox" id="live-bg-toggle" />
           <span class="switch-slider"></span>
@@ -137,7 +139,7 @@
           <span>🚫</span>
           <small>Real</small>
         </button>
-        <button type="button" class="bg-thumb" data-preset="blur" title="Estompare fundal (Blur)">
+        <button type="button" class="bg-thumb" data-preset="blur" title="Estompare fundal (Blur Meet)">
           <span>💧</span>
           <small>Blur</small>
         </button>
@@ -204,16 +206,16 @@
           <button type="button" id="btn-size-minus" class="panel-btn small">➖ Mai mic</button>
           <button type="button" id="btn-size-plus" class="panel-btn small">➕ Mai mare</button>
         </div>
-        <p class="hint">Sau trage elementul cu degetul pentru a-l muta.</p>
+        <button type="button" id="btn-align-right" class="panel-btn small" style="width:100%; margin-bottom:6px;">➡️ Pune în dreapta</button>
+        <p class="hint">Sau trage elementul cu mouse-ul / degetul pentru a-l muta.</p>
       </div>
     </div>
 
     <div class="panel-section">
-      <label>Salvare automată locală</label>
-      <label class="inline-check">
-        <input type="checkbox" id="auto-download-toggle" checked />
-        <span>Descarcă automat poza la captură (pentru sincronizare Google Foto)</span>
-      </label>
+      <label>☁️ Cloudinary QR Foto (opțional)</label>
+      <input type="text" id="input-cloud-name" placeholder="Cloud Name (ex: dxyz123)" />
+      <input type="text" id="input-upload-preset" placeholder="Unsigned Preset (ex: photobooth_qr)" />
+      <p class="hint">Dacă completezi ambele câmpuri, QR-ul deschide direct poza pe telefon.</p>
     </div>
 
     <div class="panel-section">
@@ -231,7 +233,6 @@
   <!-- Idle hint -->
   <div id="idle-hint" class="hidden">Atinge ecranul pentru a începe</div>
 
-  <script src="js/qr.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
